@@ -40,7 +40,7 @@ jobs:
           from urllib.request import Request, urlopen
 
           expected_role = 'arn:aws:iam::285917402420:role/GitHubHelloEcsApiDeploy'
-          expected_sub = 'repo:koushikthondangi/hello-ecs-api:ref:refs/heads/main'
+          expected_sub = 'repo:koushikthondangi@371707336/hello-ecs-api@1508174918:ref:refs/heads/main'
           print(f"repository: {os.environ.get('GITHUB_REPOSITORY')}")
           print(f"ref: {os.environ.get('GITHUB_REF')}")
           role_matches = os.environ.get('AWS_ROLE_TO_ASSUME') == expected_role
