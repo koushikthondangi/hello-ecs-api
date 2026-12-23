@@ -27,6 +27,46 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
+      - name: Verify GitHub OIDC identity settings
+        env:
+          AWS_ROLE_TO_ASSUME: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+        run: |
+          python - <<'PY'
+          import base64
+          import json
+          import os
+          import sys
+          from urllib.parse import urlencode
+          from urllib.request import Request, urlopen
+
+          expected_role = 'arn:aws:iam::285917402420:role/GitHubHelloEcsApiDeploy'
+          expected_sub = 'repo:koushikthondangi/hello-ecs-api:ref:refs/heads/main'
+          print(f"repository: {os.environ.get('GITHUB_REPOSITORY')}")
+          print(f"ref: {os.environ.get('GITHUB_REF')}")
+          role_matches = os.environ.get('AWS_ROLE_TO_ASSUME') == expected_role
+          print(f"role ARN secret matches expected role: {role_matches}")
+
+          request_url = os.environ.get('ACTIONS_ID_TOKEN_REQUEST_URL')
+          request_token = os.environ.get('ACTIONS_ID_TOKEN_REQUEST_TOKEN')
+          if not request_url or not request_token:
+              print('GitHub did not provide the OIDC token request environment.')
+              sys.exit(1)
+          separator = '&' if '?' in request_url else '?'
+          req = Request(
+              request_url + separator + urlencode({'audience': 'sts.amazonaws.com'}),
+              headers={'Authorization': f'Bearer {request_token}'},
+          )
+          with urlopen(req) as response:
+              token = json.load(response)['value']
+          payload = token.split('.')[1]
+          payload += '=' * (-len(payload) % 4)
+          claims = json.loads(base64.urlsafe_b64decode(payload))
+          print(f"OIDC issuer: {claims.get('iss')}")
+          print(f"OIDC audience: {claims.get('aud')}")
+          print(f"OIDC subject: {claims.get('sub')}")
+          if not role_matches or claims.get('aud') != 'sts.amazonaws.com' or claims.get('sub') != expected_sub:
+              sys.exit(1)
+          PY
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
